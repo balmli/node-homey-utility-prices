@@ -30,9 +30,9 @@ export class NordpoolApi {
             const tomorrow = moment(aDate).add(1, 'day');
 
             const results = await Promise.all([
-                this.getHourlyPrices(yesterday, opts),
-                this.getHourlyPrices(today, opts),
-                this.getHourlyPrices(tomorrow, opts)
+                this.getSpotPricesForDay(yesterday, opts),
+                this.getSpotPricesForDay(today, opts),
+                this.getSpotPricesForDay(tomorrow, opts)
             ]);
 
             return results.flat();
@@ -50,7 +50,7 @@ export class NordpoolApi {
      */
     fetchPricesForDay = async (aDate: MomentInput, opts: NordpoolOptions): Promise<NordpoolPrices | undefined> => {
         try {
-            return await this.getHourlyPrices(moment(aDate), opts);
+            return await this.getSpotPricesForDay(moment(aDate), opts);
         } catch (err) {
             this.logger.error('Fetching prices failed: ', err);
         }
@@ -74,7 +74,7 @@ export class NordpoolApi {
         return undefined;
     };
 
-    private getHourlyPrices = async (momnt: Moment, opts: NordpoolOptions): Promise<NordpoolPrices> => {
+    private getSpotPricesForDay = async (momnt: Moment, opts: NordpoolOptions): Promise<NordpoolPrices> => {
         try {
             const url = new URL(`${this.API_URL}/DayAheadPrices`);
             url.searchParams.append('currency', opts.currency);
@@ -98,25 +98,36 @@ export class NordpoolApi {
             }
 
             const data = JSON.parse(resp.data);
-            return this.parseHourlyResult(data, opts);
+            return this.parseSpotResult(data, opts);
         } catch (err) {
             throw err;
         }
     };
 
-    private parseHourlyResult(data: any, opts: NordpoolOptions): NordpoolPrices {
+    private parseSpotResult(data: any, opts: NordpoolOptions): NordpoolPrices {
         if (data.currency !== opts.currency) {
           throw new Error('Currency mismatch');
         }
 
         const result: NordpoolPrices = [];
+        const areaId = this.mapPriceArea(opts.priceArea);
 
         for (const entry of data.multiAreaEntries) {
             const startsAt = moment(entry.deliveryStart);
-            const price = entry.entryPerArea[this.mapPriceArea(opts.priceArea)] / 1000;
+            const deliveryEnd = entry.deliveryEnd ? moment(entry.deliveryEnd) : moment(startsAt).add(1, 'hour');
+            const durationMinutes = Math.max(deliveryEnd.diff(startsAt, 'minutes'), 1);
+            const perArea = entry.entryPerArea || {};
+            const rawPrice = perArea[areaId];
+            if (rawPrice === undefined) {
+                this.logger?.warn?.(`NordpoolApi: missing price for area ${areaId} at ${startsAt.toISOString()}`);
+                continue;
+            }
+            const price = rawPrice / 1000;
             result.push({
                 startsAt,
+                endsAt: deliveryEnd,
                 time: startsAt.unix(),
+                durationMinutes,
                 price
             });
         }
@@ -164,10 +175,14 @@ export class NordpoolApi {
         for (const entry of data.multiAreaDailyAggregates) {
             const startsAt = moment(entry.deliveryStart);
             if (startsAt.isSameOrAfter(startOfMonth) && startsAt.isBefore(startOfNextMonth)) {
+                const deliveryEnd = entry.deliveryEnd ? moment(entry.deliveryEnd) : moment(startsAt).add(1, 'day');
+                const durationMinutes = Math.max(deliveryEnd.diff(startsAt, 'minutes'), 1);
                 const price = entry.averagePerArea[this.mapPriceArea(opts.priceArea)] / 1000;
                 result.push({
                     startsAt,
+                    endsAt: deliveryEnd,
                     time: startsAt.unix(),
+                    durationMinutes,
                     price
                 });
             }

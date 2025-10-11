@@ -91,9 +91,14 @@ export class PricesFetchClient {
         }
         return allPrices
             .map((p: any) => {
+                const startsAt = p.startsAt ? moment(p.startsAt) : moment(p.time * 1000);
+                const durationMinutes = typeof p.durationMinutes === 'number' && p.durationMinutes > 0 ? p.durationMinutes : 60;
+                const endsAt = p.endsAt ? moment(p.endsAt) : moment(startsAt).add(durationMinutes, 'minutes');
                 return {
-                    startsAt: moment(p.time * 1000),
-                    time: p.time,
+                    startsAt,
+                    endsAt,
+                    time: startsAt.unix(),
+                    durationMinutes,
                     price: p.price,
                 }
             })

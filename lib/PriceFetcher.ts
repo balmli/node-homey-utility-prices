@@ -59,6 +59,10 @@ export class PriceFetcher extends EventEmitter {
         this.priceFetcherOptions.fetchTime = fetchTime;
     }
 
+    setFetchIntervalMinutes(fetchIntervalMinutes: number) {
+        this.priceFetcherOptions.fetchIntervalMinutes = fetchIntervalMinutes;
+    }
+
     setFetchMethod(fetchMethod: PriceFetcherMethod) {
         this.priceFetcherOptions.fetchMethod = fetchMethod;
     }
@@ -84,11 +88,10 @@ export class PriceFetcher extends EventEmitter {
         }
         this.clearFetchData();
         if (seconds === undefined) {
-            let syncTime = this.priceFetcherOptions.fetchTime!!;
-            const now = new Date();
-            seconds = syncTime - (now.getMinutes() * 60 + now.getSeconds());
-            seconds = seconds <= 0 ? seconds + 3600 : seconds;
-            this.logger.verbose(`Price Fetcher: fetch time: ${syncTime}`);
+            const intervalSeconds = this.getIntervalSeconds();
+            const phaseSeconds = this.getPhaseSeconds(intervalSeconds);
+            seconds = this.nextDelayFromNow(phaseSeconds, intervalSeconds);
+            this.logger.verbose(`Price Fetcher: fetch time within interval: ${phaseSeconds}s, interval: ${intervalSeconds / 60} minutes`);
         }
         this.logger.debug(`Price Fetcher: fetch data in ${seconds} seconds`);
         this.fetchTimeout = this.device.homey.setTimeout(this.doFetchData.bind(this), seconds * 1000);
@@ -115,9 +118,14 @@ export class PriceFetcher extends EventEmitter {
                 if (!!this.utilityBillApi) {
                     const pricesUtilityBill = await this.utilityBillApi.fetchPrices();
                     const prices = pricesUtilityBill ? pricesUtilityBill.map((p: any) => {
+                        const startsAt = moment(p.time * 1000);
+                        const durationMinutes = typeof p.durationMinutes === 'number' && p.durationMinutes > 0 ? p.durationMinutes : 60;
+                        const endsAt = moment(startsAt).add(durationMinutes, 'minutes');
                         return {
-                            startsAt: moment(p.time * 1000),
-                            time: p.time,
+                            startsAt,
+                            endsAt,
+                            time: startsAt.unix(),
+                            durationMinutes,
                             price: p.price,
                         }
                     }) : undefined;
@@ -157,9 +165,9 @@ export class PriceFetcher extends EventEmitter {
         }
         this.clearUpdatePrice();
         if (seconds === undefined) {
-            const now = new Date();
-            seconds = 3 - (now.getMinutes() * 60 + now.getSeconds()); // 3 seconds after top of the hour
-            seconds = seconds <= 0 ? seconds + 3600 : seconds;
+            const intervalSeconds = this.getIntervalSeconds();
+            const phaseSeconds = this.getPhaseSeconds(intervalSeconds);
+            seconds = this.nextDelayFromNow(phaseSeconds, intervalSeconds);
         }
         this.logger.debug(`Price Fetcher: update price in ${seconds} seconds`);
         this.updatePriceTimeout = this.device.homey.setTimeout(this.doUpdatePrice.bind(this), seconds * 1000);
@@ -214,5 +222,33 @@ export class PriceFetcher extends EventEmitter {
         const toDate = moment().add(this.priceFetcherOptions.nextDays, 'day');
         const options = this.priceFetcherOptions.nordpoolOptions!;
         return {fromDate, toDate, options}
+    }
+
+    private getIntervalSeconds(): number {
+        const minutes = this.priceFetcherOptions.fetchIntervalMinutes && this.priceFetcherOptions.fetchIntervalMinutes > 0 ?
+            this.priceFetcherOptions.fetchIntervalMinutes : 15;
+        return minutes * 60;
+    }
+
+    private getPhaseSeconds(intervalSeconds: number): number {
+        const raw = this.priceFetcherOptions.fetchTime !== undefined ? this.priceFetcherOptions.fetchTime : 3;
+        if (raw < 0) {
+            return 0;
+        }
+        if (raw >= intervalSeconds) {
+            return intervalSeconds > 1 ? intervalSeconds - 1 : 0;
+        }
+        return raw;
+    }
+
+    private nextDelayFromNow(phaseSeconds: number, intervalSeconds: number): number {
+        const now = new Date();
+        const secondsSinceMidnight = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+        const secondsIntoInterval = secondsSinceMidnight % intervalSeconds;
+        let delay = phaseSeconds - secondsIntoInterval;
+        if (delay <= 0) {
+            delay += intervalSeconds;
+        }
+        return delay;
     }
 }
