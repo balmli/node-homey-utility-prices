@@ -5,20 +5,64 @@ import {calcHeating} from "./Heating";
 
 export class PriceApi {
 
+    private getSlotMinutes(prices: NordpoolPrices): number {
+        const withDuration = prices.find(p => typeof p.durationMinutes === 'number' && p.durationMinutes > 0);
+        return withDuration ? withDuration.durationMinutes : 60;
+    }
+
+    private hoursToSlotCount(hours: number, slotMinutes: number): number {
+        if (hours <= 0) {
+            return 0;
+        }
+        const totalMinutes = Math.round(hours * 60);
+        if (totalMinutes % slotMinutes !== 0) {
+            throw new Error(`Requested hours (${hours}) is not aligned with slot duration ${slotMinutes}`);
+        }
+        return totalMinutes / slotMinutes;
+    }
+
+    private alignToSlotStart(aDate: MomentInput, slotMinutes: number): moment.Moment {
+        const ts = moment(aDate).startOf('minute');
+        const dayStart = moment(ts).startOf('day');
+        const minutes = ts.diff(dayStart, 'minutes');
+        const remainder = minutes % slotMinutes;
+        if (remainder === 0) {
+            return ts;
+        }
+        return moment(ts).add(-remainder, 'minutes');
+    }
+
+    private resolveEndsAt(price: NordpoolPrice): moment.Moment {
+        if (price.endsAt) {
+            return moment(price.endsAt);
+        }
+        const duration = price.durationMinutes || 60;
+        return moment(price.startsAt).add(duration, 'minutes');
+    }
+
+    private isInSlot(price: NordpoolPrice, aDate: MomentInput): boolean {
+        const ts = moment(aDate);
+        const endsAt = this.resolveEndsAt(price);
+        return !ts.isBefore(price.startsAt) && ts.isBefore(endsAt);
+    }
+
     toHour = (aDate: MomentInput): string => {
         return moment(aDate).startOf('hour').toISOString();
     }
 
     currentPrice = (prices: NordpoolPrices, aDate: MomentInput): NordpoolPrice | undefined => {
-        const currentHour = this.toHour(aDate);
-        return prices.find(p => this.toHour(p.startsAt) === currentHour);
+        const ts = moment(aDate);
+        return prices.find(p => this.isInSlot(p, ts));
     };
 
     pricesStarting = (prices: NordpoolPrices, aDate: MomentInput, startHour: number, num_hours: number) => {
-        const startingAt = moment(aDate).hour(startHour).startOf('hour');
+        const slotMinutes = this.getSlotMinutes(prices);
+        const slotCount = this.hoursToSlotCount(num_hours, slotMinutes);
+        const dayStart = moment(aDate).startOf('day');
+        const startingAt = this.alignToSlotStart(moment(dayStart).add(startHour, 'hours'), slotMinutes);
         return prices
             .filter(p => p.startsAt.isSameOrAfter(startingAt))
-            .slice(0, num_hours);
+            .slice(0, slotCount);
     };
 
     pricesSorted = (prices: NordpoolPrices, aDate: MomentInput) => {
@@ -28,12 +72,21 @@ export class PriceApi {
     };
 
     priceRatio = (prices: NordpoolPrices, aDate: MomentInput) => {
-        const currentHour = this.toHour(aDate);
-        const withIndex = this.pricesStarting(prices, aDate, 0, 24)
+        const slotsToday = this.pricesStarting(prices, aDate, 0, 24)
             .concat()
-            .sort((a, b) => a.price - b.price)
-            .findIndex(p => this.toHour(p.startsAt) === currentHour);
-        return Math.round((1 - withIndex / 23) * 1000000) / 1000000
+            .sort((a, b) => a.price - b.price);
+        if (slotsToday.length <= 1) {
+            return 0;
+        }
+        const current = this.currentPrice(prices, aDate);
+        if (!current) {
+            return 0;
+        }
+        const withIndex = slotsToday.findIndex(p => p.startsAt.isSame(current.startsAt));
+        if (withIndex === -1) {
+            return 0;
+        }
+        return Math.round((1 - withIndex / (slotsToday.length - 1)) * 1000000) / 1000000
     };
 
     priceLevels = [
@@ -92,20 +145,25 @@ export class PriceApi {
     };
 
     priceNextHours = (prices: NordpoolPrices, aDate: MomentInput, num_hours: number) => {
-        const startingAt = moment(aDate).startOf('hour').add(1, 'hour');
+        const slotMinutes = this.getSlotMinutes(prices);
+        const slotCount = this.hoursToSlotCount(num_hours, slotMinutes);
+        const nextSlotStart = this.alignToSlotStart(moment(aDate).add(slotMinutes, 'minutes'), slotMinutes);
         return prices
             .concat()
-            .filter(p => p.startsAt.isSameOrAfter(startingAt))
-            .slice(0, num_hours);
+            .filter(p => p.startsAt.isSameOrAfter(nextSlotStart))
+            .slice(0, slotCount);
     };
 
     // TODO: return undefined for missing average?
     averagePricesStarting = (prices: NordpoolPrices, aDate: MomentInput, startHour: number, num_hours: number): number => {
-        const startingAt = moment(aDate).hour(startHour).startOf('hour');
+        const slotMinutes = this.getSlotMinutes(prices);
+        const slotCount = this.hoursToSlotCount(num_hours, slotMinutes);
+        const dayStart = moment(aDate).startOf('day');
+        const startingAt = this.alignToSlotStart(moment(dayStart).add(startHour, 'hours'), slotMinutes);
         const arr = prices
             .filter(p => p.startsAt.isSameOrAfter(startingAt))
-            .map(p => p.price)
-            .slice(0, num_hours);
+            .slice(0, slotCount)
+            .map(p => p.price);
         if (arr.length === 0) {
             return 0;
         }
@@ -117,51 +175,61 @@ export class PriceApi {
     };
 
     checkLowPrice = (prices: NordpoolPrices, low_hours: number, aDate: MomentInput) => {
+        const slotMinutes = this.getSlotMinutes(prices);
+        const slotCount = this.hoursToSlotCount(low_hours, slotMinutes);
         return prices
             .concat()
             .sort((a, b) => a.price - b.price)
-            .slice(0, low_hours)
-            .filter(p => p.startsAt.isSameOrBefore(aDate) && moment(p.startsAt).add(1, 'hour').startOf('hour').isAfter(aDate));
+            .slice(0, slotCount)
+            .filter(p => this.isInSlot(p, aDate));
     };
 
     checkHighPrice = (prices: NordpoolPrices, high_hours: number, aDate: MomentInput) => {
+        const slotMinutes = this.getSlotMinutes(prices);
+        const slotCount = this.hoursToSlotCount(high_hours, slotMinutes);
         return prices
             .concat()
             .sort((a, b) => b.price - a.price)
-            .slice(0, high_hours)
-            .filter(p => p.startsAt.isSameOrBefore(aDate) && moment(p.startsAt).add(1, 'hour').startOf('hour').isAfter(aDate));
+            .slice(0, slotCount)
+            .filter(p => this.isInSlot(p, aDate));
     };
 
-    checkHighPrice2 = function (prices: NordpoolPrices, high_hours: number, aDate: MomentInput, state: any, filter = true) {
+    checkHighPrice2 = (prices: NordpoolPrices, high_hours: number, aDate: MomentInput, state: any, filter = true) => {
+        const slotMinutes = this.getSlotMinutes(prices);
+        const slotCount = this.hoursToSlotCount(high_hours, slotMinutes);
+        const slotsPerHour = Math.max(1, Math.round(60 / slotMinutes));
+        const downSample = slotMinutes >= 60 ? Math.max(2, slotsPerHour) : slotsPerHour;
         return prices
             .map(p => {
-                // @ts-ignore
-                p.heating = calcHeating(p.startsAt, state.atHome, state.homeOverride, state.heatingOptions);
-                return p;
+                const heating = calcHeating(p.startsAt, state.atHome, state.homeOverride, state.heatingOptions);
+                return {...p, heating};
             })
-            // @ts-ignore
-            .filter(p => p.heating.heating === false)
-            .filter((p, idx) => idx % 2 === 0)
-            .sort((a, b) => b.price - a.price)
-            .slice(0, high_hours)
-            .filter(p => !filter || filter && p.startsAt.isSameOrBefore(aDate) && moment(p.startsAt).add(1, 'hour').startOf('hour').isAfter(aDate));
+            .filter((p: any) => p.heating && p.heating.heating === false)
+            .filter((_p: any, idx: number) => idx % downSample === 0)
+            .sort((a: any, b: any) => b.price - a.price)
+            .slice(0, slotCount)
+            .filter(p => !filter || filter && this.isInSlot(p, aDate));
     };
 
     minOfHighestPrices = (prices: NordpoolPrices, num_hours: number) => {
+        const slotMinutes = this.getSlotMinutes(prices);
+        const slotCount = this.hoursToSlotCount(num_hours, slotMinutes);
         const arr = prices
             .concat()
             .sort((a, b) => b.price - a.price)
-            .slice(0, num_hours);
+            .slice(0, slotCount);
         if (arr.length > 0) {
             return arr[arr.length - 1];
         }
     };
 
     maxOfLowestPrices = (prices: NordpoolPrices, num_hours: number) => {
+        const slotMinutes = this.getSlotMinutes(prices);
+        const slotCount = this.hoursToSlotCount(num_hours, slotMinutes);
         const arr = prices
             .concat()
             .sort((a, b) => a.price - b.price)
-            .slice(0, num_hours);
+            .slice(0, slotCount);
         if (arr.length > 0) {
             return arr[arr.length - 1];
         }
@@ -231,8 +299,8 @@ export class PriceApi {
             endHour += 24;
         }
 
-        let startTs = moment(aDate).startOf('day').add(startHour, 'hour');
-        let endTs = moment(aDate).startOf('day').add(endHour, 'hour');
+        let startTs = moment(aDate).startOf('day').add(startHour, 'hour').startOf('minute');
+        let endTs = moment(aDate).startOf('day').add(endHour, 'hour').startOf('minute');
 
         if (startHour >= endHour) {
             if (moment(aDate).isSameOrBefore(endTs)) {
@@ -308,14 +376,20 @@ export class PriceApi {
             return false;
         }
 
+        const slotMinutes = this.getSlotMinutes(pricesInPeriod);
+        const slotCount = this.hoursToSlotCount(hours, slotMinutes);
+        if (slotCount === 0 || pricesInPeriod.length < slotCount) {
+            return false;
+        }
+
         const sumPrices = [];
-        for (let a = 0; a < pricesInPeriod.length - hours + 1; a++) {
+        for (let a = 0; a <= pricesInPeriod.length - slotCount; a++) {
             const val = {
                 startsAt: moment(pricesInPeriod[a].startsAt),
-                endsAt: moment(pricesInPeriod[a].startsAt).add(hours, 'hour'),
+                endsAt: moment(pricesInPeriod[a].startsAt).add(slotCount * slotMinutes, 'minutes'),
                 price: 0
             }
-            for (let b = 0; b < hours; b++) {
+            for (let b = 0; b < slotCount; b++) {
                 val.price += pricesInPeriod[a + b].price;
             }
             sumPrices.push(val);

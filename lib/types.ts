@@ -180,7 +180,9 @@ export interface NordpoolData {
 
 export interface NordpoolPrice {
     startsAt: Moment,
+    endsAt: Moment,
     time: number,
+    durationMinutes: number,
     price: number
 }
 
@@ -233,22 +235,25 @@ export class PriceFetcherOptions {
     fetchMethod?: PriceFetcherMethod;
     adjustFinancialSupport?: boolean; // Adjust for "strømstøtte"
     fetchMonthlyAverage?: boolean; // Shall fetch monthly average ?
-    fetchTime?: number; // Seconds in the hour to fetch data
+    fetchTime?: number; // Seconds into the fetch interval to fetch data
+    fetchIntervalMinutes?: number; // Minutes between fetches
 
-    constructor({prevDays, nextDays, nordpoolOptions, fetchMethod, fetchMonthlyAverage, fetchTime}: {
+    constructor({prevDays, nextDays, nordpoolOptions, fetchMethod, fetchMonthlyAverage, fetchTime, fetchIntervalMinutes}: {
         prevDays?: number,
         nextDays?: number,
         nordpoolOptions?: NordpoolOptions,
         fetchMethod?: PriceFetcherMethod,
         fetchMonthlyAverage?: boolean,
-        fetchTime?: number
+        fetchTime?: number,
+        fetchIntervalMinutes?: number,
     }) {
         this.prevDays = prevDays || 1;
         this.nextDays = nextDays || 1;
         this.nordpoolOptions = nordpoolOptions;
         this.fetchMethod = fetchMethod || PriceFetcherMethod.nordpool;
         this.fetchMonthlyAverage = fetchMonthlyAverage;
-        this.fetchTime = fetchTime;
+        this.fetchTime = fetchTime !== undefined ? fetchTime : 3;
+        this.fetchIntervalMinutes = fetchIntervalMinutes || 15;
     }
 
 }

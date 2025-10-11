@@ -309,9 +309,11 @@ export const getPrices = (): NordpoolPrices => {
     _prices = prices
         .map(p => {
             const startsAt = moment.tz(p.startsAt, 'UTC').tz(timeZone as string);
+            const durationMinutes = 60;
+            const endsAt = moment(startsAt).add(durationMinutes, 'minutes');
             const time = startsAt.unix();
             const price = p.price;
-            return {startsAt, time, price};
+            return {startsAt, endsAt, time, durationMinutes, price};
         });
     return _prices;
 };
