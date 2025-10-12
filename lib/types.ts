@@ -235,17 +235,15 @@ export class PriceFetcherOptions {
     fetchMethod?: PriceFetcherMethod;
     adjustFinancialSupport?: boolean; // Adjust for "strømstøtte"
     fetchMonthlyAverage?: boolean; // Shall fetch monthly average ?
-    fetchTime?: number; // Seconds into the fetch interval to fetch data
-    fetchIntervalMinutes?: number; // Minutes between fetches
+    fetchTime?: number; // Seconds into the fetch interval to fetch data (default 3)
 
-    constructor({prevDays, nextDays, nordpoolOptions, fetchMethod, fetchMonthlyAverage, fetchTime, fetchIntervalMinutes}: {
+    constructor({prevDays, nextDays, nordpoolOptions, fetchMethod, fetchMonthlyAverage, fetchTime}: {
         prevDays?: number,
         nextDays?: number,
         nordpoolOptions?: NordpoolOptions,
         fetchMethod?: PriceFetcherMethod,
         fetchMonthlyAverage?: boolean,
         fetchTime?: number,
-        fetchIntervalMinutes?: number,
     }) {
         this.prevDays = prevDays || 1;
         this.nextDays = nextDays || 1;
@@ -253,7 +251,6 @@ export class PriceFetcherOptions {
         this.fetchMethod = fetchMethod || PriceFetcherMethod.nordpool;
         this.fetchMonthlyAverage = fetchMonthlyAverage;
         this.fetchTime = fetchTime !== undefined ? fetchTime : 3;
-        this.fetchIntervalMinutes = fetchIntervalMinutes || 15;
     }
 
 }
