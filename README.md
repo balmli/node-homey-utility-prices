@@ -49,12 +49,17 @@ const priceFetcher = new PriceFetcher({
 
 priceFetcher.setNordpoolOptions({priceArea: 'Oslo', currency: 'NOK'});
 priceFetcher.setFetchMethod(PriceFetcherMethod.nordpool);
-priceFetcher.setFetchIntervalMinutes(15); // align with Nord Pool slot cadence
-priceFetcher.setFetchTime(30); // seconds into each interval to refresh
+priceFetcher.setFetchTime(30); // optional: seconds past the hour to fetch (default: 3)
 priceFetcher.start();
 
+// Fetches prices hourly (e.g., at 10:00:30, 11:00:30, etc.)
 priceFetcher.on('prices', prices => {
   console.log(`Received ${prices.length} price periods`);
+});
+
+// Emits current price every 15 minutes (00:03, 15:03, 30:03, 45:03)
+priceFetcher.on('priceChanged', currentPrice => {
+  console.log(`Current price: ${currentPrice.price}`);
 });
 ```
 
@@ -70,4 +75,12 @@ priceFetcher.on('prices', prices => {
 
 ## Slot duration handling
 
-As of the Nord Pool policy change on **1 October 2025**, the Day Ahead API switches to 15-minute intervals. The library now stores slot metadata (`durationMinutes`, `endsAt`) across fetch, cache, and comparer helpers so Homey apps continue to work seamlessly with both hourly archives and quarter-hour futures. Review `specs/` for the design notes behind the migration.
+As of the Nord Pool policy change on **1 October 2025**, the Day Ahead API switches to 15-minute intervals. The library now stores slot metadata (`durationMinutes`, `endsAt`) across fetch, cache, and comparer helpers so Homey apps continue to work seamlessly with both hourly archives and quarter-hour futures.
+
+### Fetch and Update Schedule
+
+- **Price fetching**: Runs once per hour at the configured offset (default: 3 seconds past the hour). Example: 10:00:03, 11:00:03, 12:00:03.
+- **Price updates**: The `priceChanged` event fires every 15 minutes at 00:03, 15:03, 30:03, 45:03 to support quarter-hour slots.
+- No configuration needed - the library automatically handles the appropriate intervals.
+
+Review `specs/` and `QUARTER_HOUR_USAGE.md` for detailed design notes and migration guidance.
