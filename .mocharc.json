@@ -1,0 +1,9 @@
+{
+  "node-option": [
+    "import=tsx"
+  ],
+  "spec": [
+    "tests/**/*.*"
+  ],
+  "timeout": 10000
+}

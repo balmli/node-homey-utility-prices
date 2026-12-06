@@ -4,7 +4,7 @@ Welcome! This document captures the minimum context an AI coding agent needs bef
 
 ## Project Snapshot
 - TypeScript sources live under `lib/`; compiled CJS + typings are emitted to `dist/`.
-- Tests run with `mocha` + `ts-node`. Primary entry points are `lib/NordpoolApi.ts`, `lib/PriceApi.ts`, and `lib/PriceComparer.ts`.
+- Tests run with `mocha` + `tsx` (config in `.mocharc.json`). Primary entry points are `lib/NordpoolApi.ts`, `lib/PriceApi.ts`, and `lib/PriceComparer.ts`.
 - The package fetches day-ahead electricity prices from Nord Pool’s Data Portal, caches data in Homey device storage, and exposes helpers for price analytics and heating automation.
 
 ## Task Workflow

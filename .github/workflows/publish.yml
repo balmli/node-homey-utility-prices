@@ -32,8 +32,4 @@ jobs:
       - run: npm ci
 
       # prepublishOnly builds (and tests, where the package has tests) before publishing.
-      # Node's built-in TypeScript type stripping makes mocha load the .ts tests as ES modules,
-      # so it is turned off and ts-node handles them.
       - run: npm publish
-        env:
-          NODE_OPTIONS: --no-experimental-strip-types
