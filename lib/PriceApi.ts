@@ -82,7 +82,7 @@ export class PriceApi {
         if (!current) {
             return 0;
         }
-        const withIndex = slotsToday.findIndex(p => p.startsAt.isSame(current.startsAt));
+        const withIndex = slotsToday.findIndex(p => p.price === current.price);
         if (withIndex === -1) {
             return 0;
         }
