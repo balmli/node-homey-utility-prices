@@ -1,0 +1,39 @@
+name: Publish to npm
+
+# Publishes the package to https://www.npmjs.com when a GitHub release is published
+# (or when the workflow is started manually). Uses npm trusted publishing (OIDC),
+# so no npm token is stored in the repository. Configure the trusted publisher on
+# npmjs.com: package settings -> Trusted publishing -> GitHub Actions,
+# repository = this repository, workflow filename = publish.yml.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or later
+      - run: npm install -g npm@latest
+
+      - run: npm ci
+
+      # prepublishOnly builds (and tests, where the package has tests) before publishing.
+      # Node's built-in TypeScript type stripping makes mocha load the .ts tests as ES modules,
+      # so it is turned off and ts-node handles them.
+      - run: npm publish
+        env:
+          NODE_OPTIONS: --no-experimental-strip-types
