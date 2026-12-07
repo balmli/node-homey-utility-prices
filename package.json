@@ -39,7 +39,7 @@
         "@balmli/homey-public-holidays": "^1.2.2",
         "@balmli/homey-utility-prices-client": "^1.0.0",
         "http.min": "2.1.0",
-        "moment-timezone": "0.5.40"
+        "moment-timezone": "0.6.6"
     },
     "devDependencies": {
         "@types/chai": "^4.3.0",
