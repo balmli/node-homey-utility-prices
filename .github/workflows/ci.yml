@@ -1,0 +1,20 @@
+name: CI
+
+# Runs the shared npm package checks from https://github.com/balmli/.github
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: balmli/.github/.github/workflows/npm-package-ci.yml@main
