@@ -1,10 +1,11 @@
 name: Publish to npm
 
 # Publishes the package to https://www.npmjs.com when a GitHub release is published
-# (or when the workflow is started manually). Uses npm trusted publishing (OIDC),
-# so no npm token is stored in the repository. Configure the trusted publisher on
-# npmjs.com: package settings -> Trusted publishing -> GitHub Actions,
-# repository = this repository, workflow filename = publish.yml.
+# (or when the workflow is started manually), using the shared workflow from
+# https://github.com/balmli/.github. It uses npm trusted publishing (OIDC), so no
+# npm token is stored in the repository. npm checks this file's name, so the
+# trusted publisher on npmjs.com stays: GitHub Actions, repository = this
+# repository, workflow filename = publish.yml.
 
 on:
   release:
@@ -17,19 +18,4 @@ permissions:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          registry-url: https://registry.npmjs.org
-
-      # Trusted publishing needs npm 11.5.1 or later
-      - run: npm install -g npm@latest
-
-      - run: npm ci
-
-      # prepublishOnly builds (and tests, where the package has tests) before publishing.
-      - run: npm publish
+    uses: balmli/.github/.github/workflows/npm-package-publish.yml@main
