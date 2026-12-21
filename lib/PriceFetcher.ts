@@ -8,6 +8,7 @@ import {UtilityBillApi} from "@balmli/homey-utility-prices-client";
 import {NordpoolOptions, NordpoolPrices, PriceFetcherMethod, PriceFetcherOptions} from "./types";
 import {PriceApi} from "./PriceApi";
 import {PricesFetchClient} from "./PricesFetchClient";
+import {priceAfterFinancialSupport} from "./FinancialSupport";
 
 export class PriceFetcher extends EventEmitter {
 
@@ -211,9 +212,7 @@ export class PriceFetcher extends EventEmitter {
     private adjustFinancialSupport(prices: NordpoolPrices): void {
         if (this.priceFetcherOptions.adjustFinancialSupport) {
             for (const price of prices) {
-                if (price.price > 0.73) {
-                    price.price = Math.round((0.73 + (price.price - 0.73) * 0.1) * 10000000) / 10000000;
-                }
+                price.price = priceAfterFinancialSupport(price.price, price.startsAt.year());
             }
         }
     }

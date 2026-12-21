@@ -67,6 +67,10 @@ priceFetcher.on('priceChanged', currentPrice => {
 
 `PriceApi` and `PriceComparer` expose helpers to identify lowest/highest periods, compare against averages, and feed Homey automation flows. See the tests in `tests/` for worked examples.
 
+### Financial support (strømstøtte)
+
+`priceFetcher.setAdjustFinancialSupport(true)` reduces each spot price by the support for the year the slot starts in. The rules per year (threshold excl. VAT and coverage) are in `FINANCIAL_SUPPORT_CONFIG`; apps can use `getFinancialSupportConfig(year)`, `financialSupportPerKwh(priceExcl, year)` and `priceAfterFinancialSupport(priceExcl, year)` so they use the same numbers. Add a new year to `lib/FinancialSupport.ts` when it is decided.
+
 ## Development
 
 - Build: `npm run build`
